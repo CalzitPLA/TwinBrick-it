@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TwinBrick web - feasibility</title></head>
+<body><pre id="log"></pre>
+<script>
+// Test page (not deployed): loads the worker, runs the selftest and one build with the parameters in the URL's hash.
+const out = document.getElementById("log");
+const say = (t) => { out.textContent += t + "\n"; console.log(t); };
+window.T = { log: [], net: [], ready: null, selftest: null, result: null, error: null, t0: performance.now() };
+const w = new Worker("worker.js", { type: "module" });
+w.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.type === "log") { T.log.push(m.text); say(m.text); }
+  else if (m.type === "net") { T.net.push([m.url, m.status, m.bytes]); }
+  else if (m.type === "ready") { T.ready = { ...m.times, wall_s: (performance.now() - T.t0) / 1000 }; say("READY " + JSON.stringify(T.ready));
+    w.postMessage({ cmd: "selftest" }); }
+  else if (m.type === "selftest") { T.selftest = m.info; say("SELFTEST " + JSON.stringify(m.info));
+    if (location.hash.length > 1) { T.tb = performance.now(); w.postMessage({ cmd: "build", params: JSON.parse(decodeURIComponent(location.hash.slice(1))) }); } }
+  else if (m.type === "result") { T.result = m.summary; T.result.wall_s = (performance.now() - T.tb) / 1000;
+    T.fileSizes = Object.fromEntries(Object.entries(m.files).map(([k, v]) => [k, v.byteLength])); say("RESULT " + JSON.stringify(m.summary.stats)); }
+  else if (m.type === "error") { T.error = m.text; say("ERROR " + m.text); }
+};
+w.onerror = (e) => { T.error = "worker: " + e.message; say(T.error); };
+w.postMessage({ cmd: "init", code: "__CODE_ZIP__", wheels: ["__TRIMESH__"] });
+</script></body></html>

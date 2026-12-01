@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TwinBrick it im Browser – ein Ort als Steinmodell | hexascan</title>
+<meta name="description" content="Ein Ort auf der Karte als Klemmbaustein-Modell: Gelände, Gebäude, Bäume und Wege aus offenen Geodaten, im eigenen Browser berechnet – mit 3D-Ansicht, Teileliste und LDraw-Download.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="tb">
+
+<section class="intro wrap">
+  <div>
+    <p class="kicker">hexascan · <span data-i18n="kicker">Werkstatt</span>
+      <span class="langs" role="group" aria-label="Sprache / language">
+        <button type="button" data-lang="de" aria-pressed="true">DE</button><button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </span></p>
+    <h1 data-i18n="title">TwinBrick it im Browser</h1>
+    <p class="lead" data-i18n="lead">Wähle einen Ort auf der Karte, eine Form und einen Maßstab – dein Browser holt die offenen Geodaten (Gelände, Gebäude, Bäume, Wege, Wasser) und baut daraus ein Modell aus Klemmbausteinen. Alles wird auf deinem eigenen Rechner berechnet.</p>
+    <ol class="steps">
+      <li><b>1</b><span data-i18n="step1">Ort, Form und Größe auf der Karte wählen</span></li>
+      <li><b>2</b><span data-i18n="step2">„Berechnen“: Daten laden, Modell und Steine bauen</span></li>
+      <li><b>3</b><span data-i18n="step3">In 3D ansehen, Lage für Lage aufbauen, herunterladen</span></li>
+    </ol>
+    <p class="small" data-i18n-html="desktop">Dies ist eine vereinfachte Web-Version. Die volle Version mit Legolize it (Schrägen, Fliesen, runde Steine, Bauanleitung) läuft auf dem eigenen Computer: <a href="https://github.com/CalzitPLA/TwinBrick-it#readme" rel="noopener">TwinBrick it auf GitHub</a>.</p>
+  </div>
+  <figure>
+    <img src="img/burg_altena.jpg" width="860" height="484" alt="Burg Altena als Steinmodell: die Burg mit Bergfried und Schieferdächern auf dem bewaldeten Berg" data-i18n-alt="heroalt">
+    <figcaption data-i18n="herocap">Burg Altena als Steinmodell – so ist TwinBrick it entstanden (Daten: Geobasis NRW).</figcaption>
+  </figure>
+</section>
+
+<section id="consent" class="wrap card" aria-labelledby="consent-h">
+  <h2 id="consent-h" data-i18n="consentH">Bevor es losgeht: Karte und Daten kommen von anderen Servern</h2>
+  <p data-i18n="consent1">Bis hierhin hat diese Seite nichts von fremden Servern geladen – Python, die Rechen-Bibliotheken, die Karte und die 3D-Ansicht liegen alle auf hexascan.de. Für die Karte und die Geodaten muss dein Browser aber direkt mit diesen Servern sprechen:</p>
+  <ul>
+    <li data-i18n-html="srvTiles"><span class="host">tile.openstreetmap.org</span> – Kartenbilder (OpenStreetMap Foundation, Großbritannien)</li>
+    <li data-i18n-html="srvOverpass"><span class="host">overpass-api.de</span> und <span class="host">overpass.private.coffee</span> – OpenStreetMap-Daten über die Overpass-API (Wege, Gewässer, Wald, Gebäude; Betreiber in Deutschland und Österreich)</li>
+    <li data-i18n-html="srvAws"><span class="host">s3.amazonaws.com</span> – Höhendaten „Terrain Tiles“ (AWS Open Data, Amazon Web Services)</li>
+    <li data-i18n-html="srvNrw"><span class="host">www.opengeodata.nrw.de</span> – Geobasis NRW: Gelände, 3D-Gebäude und Bäume für Orte in Nordrhein-Westfalen</li>
+  </ul>
+  <p class="small" data-i18n="consent2">Dabei sehen diese Server deine IP-Adresse und welchen Ausschnitt du abfragst – sonst nichts. Ohne deine Zustimmung wird nichts davon geladen. Die Zustimmung gilt nur für diesen Besuch.</p>
+  <button type="button" id="agree" class="btn primary" data-i18n="agree">Einverstanden – Karte und Daten laden: Kartenbilder von tile.openstreetmap.org, OpenStreetMap-Daten über overpass-api.de und overpass.private.coffee, Höhendaten der AWS Terrain Tiles (s3.amazonaws.com) und von Geobasis NRW (www.opengeodata.nrw.de). Dabei wird meine IP-Adresse an diese Server übertragen.</button>
+</section>
+
+<section id="tool" class="wrap" hidden aria-label="Werkzeug">
+  <div class="toolgrid">
+    <form class="settings" id="settings" onsubmit="return false">
+      <fieldset>
+        <legend data-i18n="place">Ort</legend>
+        <div class="row">
+          <input type="text" id="coords" inputmode="decimal" aria-label="Koordinaten" style="flex:1" value="51.3001, 7.6749">
+          <button type="button" class="btn" id="setCoords" data-i18n="go">Gehe hin</button>
+        </div>
+        <div class="row">
+          <label for="preset" data-i18n="examples">Beispiele</label>
+          <select id="preset" style="flex:1">
+            <option value="" data-i18n="choose">– auswählen –</option>
+            <option value="altena" data-i18n="exAltena">Burg Altena (NRW)</option>
+            <option value="heidelberg" data-i18n="exHeidelberg">Heidelberg, Altstadt</option>
+          </select>
+        </div>
+        <p class="facts-mini" data-i18n="clickHint">Tipp: Ein Klick in die Karte setzt die Mitte.</p>
+        <div class="row"><label for="name" data-i18n="name">Name</label>
+          <input type="text" id="name" value="Burg Altena" style="flex:1" maxlength="60"></div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="shape">Form</legend>
+        <div class="shapes" role="radiogroup">
+          <label><input type="radio" name="shape" value="square"><svg viewBox="0 0 32 32"><rect x="6" y="6" width="20" height="20"/></svg><span data-i18n="square">Quadrat</span></label>
+          <label><input type="radio" name="shape" value="rectangle"><svg viewBox="0 0 32 32"><rect x="3" y="9" width="26" height="14"/></svg><span data-i18n="rectangle">Rechteck</span></label>
+          <label><input type="radio" name="shape" value="hexagon" checked><svg viewBox="0 0 32 32"><polygon points="4,16 10,5.6 22,5.6 28,16 22,26.4 10,26.4"/></svg><span data-i18n="hexagon">Sechseck</span></label>
+          <label><input type="radio" name="shape" value="circle"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/></svg><span data-i18n="circle">Kreis</span></label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label for="size" id="sizeLabel" data-i18n="sizeHex">Seitenlänge</label>
+          <input type="number" id="size" value="85" min="10" max="1500" step="5"> m
+          <span id="size2box" hidden>× <input type="number" id="size2" value="120" min="10" max="1500" step="5"> m</span>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="orient">Ausrichtung</legend>
+        <div class="row">
+          <label><input type="radio" name="rot" value="auto" checked> <span data-i18n="rotAuto">an den Gebäuden ausrichten</span></label>
+        </div>
+        <div class="row">
+          <label><input type="radio" name="rot" value="angle"> <span data-i18n="rotAngle">Winkel</span></label>
+          <input type="range" id="angle" min="0" max="359" value="0" aria-label="Winkel">
+          <output id="angleOut">0°</output>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="scaleH">Maßstab und Aussehen</legend>
+        <div class="row"><label for="scale" data-i18n="scale">Maßstab</label>
+          <select id="scale">
+            <option value="250">1 : 250</option><option value="500" selected>1 : 500</option>
+            <option value="750">1 : 750</option><option value="1000">1 : 1000</option>
+            <option value="1500">1 : 1500</option><option value="2000">1 : 2000</option>
+          </select>
+          <span class="facts-mini" id="studInfo"></span></div>
+        <div class="row"><label for="vertical" data-i18n="vertical">Höhen</label>
+          <select id="vertical">
+            <option value="1" selected data-i18n="vert1">wie in echt</option>
+            <option value="1.5" data-i18n="vert15">1,5-fach</option>
+            <option value="2" data-i18n="vert2">doppelt</option>
+          </select></div>
+        <div class="row"><label for="trees" data-i18n="treesL">Bäume</label>
+          <select id="trees">
+            <option value="auto" selected data-i18n="treeAuto">automatisch</option>
+            <option value="lollipop" data-i18n="treeLolli">Lollipop-Bäume</option>
+            <option value="canopy" data-i18n="treeCanopy">Kronendach</option>
+            <option value="flat" data-i18n="treeFlat">flach (nur Farbe)</option>
+          </select></div>
+        <div class="row"><label for="theme" data-i18n="colours">Farben</label>
+          <select id="theme">
+            <option value="classic" selected data-i18n="thClassic">klassisch</option>
+            <option value="sauerland" data-i18n="thSauer">Sauerland (Schiefer)</option>
+            <option value="minimal" data-i18n="thMinimal">wenige Farben</option>
+            <option value="architecture" data-i18n="thArch">Architekturmodell</option>
+          </select></div>
+        <div class="row"><label for="source" data-i18n="sourceL">Daten</label>
+          <select id="source" style="flex:1">
+            <option value="auto" selected data-i18n="srcAuto">automatisch: in NRW Geobasis NRW, sonst weltweit</option>
+            <option value="world" data-i18n="srcWorld">weltweit: OpenStreetMap + Terrain Tiles (kleinere Downloads)</option>
+            <option value="nrw" data-i18n="srcNrw">nur Geobasis NRW</option>
+          </select></div>
+        <p class="facts-mini" id="dataHint"></p>
+        <div class="row"><label><input type="checkbox" id="mesh" checked> <span data-i18n="meshL">auch das 3D-Netz (PLY) für Legolize it am Desktop</span></label></div>
+      </fieldset>
+    </form>
+    <div class="mapbox">
+      <div id="map" role="application" aria-label="Karte"></div>
+      <p class="maphint" id="planInfo" data-i18n="mapHint">Klick setzt die Mitte · Mausrad zoomt, nachdem du in die Karte geklickt hast.</p>
+    </div>
+  </div>
+  <div class="runbox">
+    <div class="runline">
+      <button type="button" class="btn primary" id="go" disabled data-i18n="build">Berechnen</button>
+      <span id="status" role="status" aria-live="polite"></span>
+    </div>
+    <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+    <div id="overpassHelp" class="card" hidden role="alert">
+      <p id="opBusy" data-i18n="opBusy">Die OpenStreetMap-Server sind gerade ausgelastet – das kommt bei diesen freien, ehrenamtlich betriebenen Servern öfter vor. Bitte versuche es in ein paar Minuten noch einmal. Die Beispielorte Burg Altena und Heidelberg gehen auch jetzt: Ihre OpenStreetMap-Daten liegen auf dieser Seite.</p>
+      <p id="opCached" hidden></p>
+    </div>
+    <pre id="log" aria-label="Protokoll"></pre>
+  </div>
+</section>
+
+<section id="result" class="wrap" hidden>
+  <h2 data-i18n="resultH">Dein Modell</h2>
+  <p class="simplified" data-i18n-html="simplified">Vereinfachte Web-Version: nur Platten, ohne Schrägen, Fliesen und runde Steine. Die volle Legolize-it-Version gibt es für den Desktop: <a href="https://github.com/CalzitPLA/TwinBrick-it#readme" rel="noopener">TwinBrick it auf GitHub</a>.</p>
+  <div class="viewer" id="viewer"><canvas></canvas><span class="hint" data-i18n="viewHint">Ziehen dreht · Rad/zwei Finger zoomen · Rechtsklick verschiebt</span></div>
+  <div class="vctl">
+    <button type="button" class="btn" id="vIso" data-i18n="vIso">Schräg</button>
+    <button type="button" class="btn" id="vTop" data-i18n="vTop">Von oben</button>
+    <button type="button" class="btn primary" id="play" data-i18n="play">▶ Aufbau abspielen</button>
+    <input type="range" id="layer" min="0" max="0" value="0" aria-label="Lage">
+    <span class="lay" id="layLabel"></span>
+  </div>
+  <div class="facts" id="facts"></div>
+  <div class="rescols">
+    <div>
+      <h3 data-i18n="partsH">Teileliste</h3>
+      <div class="partsbox"><table class="parts" id="parts"></table></div>
+    </div>
+    <div>
+      <h3 data-i18n="dlH">Herunterladen</h3>
+      <div class="downloads" id="downloads"></div>
+      <figure id="plan" style="margin:0"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="sources" class="wrap card">
+  <h3 data-i18n="srcH">Datenquellen und Lizenzen</h3>
+  <ul>
+    <li data-i18n-html="attNrw">Geobasis NRW (Digitaler Zwilling NRW: DGM1, LoD2, nDOM50) – <a href="https://www.govdata.de/dl-de/zero-2-0" rel="noopener">Datenlizenz Deutschland – Zero – Version 2.0</a></li>
+    <li data-i18n-html="attOsm">Karte und Kartendaten: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap-Mitwirkende</a>, ODbL 1.0</li>
+    <li data-i18n-html="attTerrain">Höhen weltweit: Terrain Tiles (AWS Open Data, Mapzen/Tilezen) aus SRTM, GMTED2010, ETOPO1, EU-DEM (Copernicus), 3DEP (USGS) u. a. – <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" rel="noopener">Quellenangaben</a></li>
+    <li data-i18n-html="attSoft">Software: <a href="https://github.com/CalzitPLA/TwinBrick-it" rel="noopener">TwinBrick it</a> (GPL-3.0) mit dem Lege-Kern von <a href="https://github.com/CalzitPLA/Legolize-it" rel="noopener">Legolize it</a>, Pyodide, NumPy, SciPy, Pillow, trimesh, Leaflet, three.js – alle von hexascan.de ausgeliefert (<a href="licenses/README.txt">Lizenzen</a>).</li>
+  </ul>
+  <p class="small" data-i18n="attKeep">Bitte gib diese Quellen mit an, wenn du ein Modell teilst – sie stehen auch in site.json und in der Teileliste. Klemmbausteine: Die Teile passen zum üblichen 8-mm-System; TwinBrick it ist mit keinem Hersteller verbunden.</p>
+</section>
+
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -20,6 +20,10 @@ Read `README.md` before exploring the code.
   LAT,LON --screenshot out.png` (the map needs the network or cached tiles). The window needs the user's display:
   start it in the background and let the user look.
 - Icons: `python3 packaging/make_icons.py [render.png]`.
+- Web version (`web/`: the page, its worker, `web/py/twinbrick_web.py` the glue): `python3 web/build.py OUT` makes a
+  static folder (Pyodide and its packages pinned by sha256, cached in `~/.cache/twinbrick-it/web`); headless checks
+  `python3 web/tools/page_check.py OUT --preset altena|heidelberg [--cache]`, `web/tools/cors_check.py`,
+  `web/tools/run_check.py`. No third-party library files in `web/` (the privacy test scans them): build.py fetches them.
 - Installed: `twinbrick-it`, `twinbrick-it cli ...`, `twinbrick-it server ...`, `twinbrick-it check`,
   `twinbrick-it uninstall [--purge]`. When Legolize it is installed, install.sh shares its environment; uninstall only
   removes an environment it made itself (`~/.local/share/twinbrick-it/venv`).
@@ -53,6 +57,21 @@ Read `README.md` before exploring the code.
   its neighbours.
 - Worldwide path checked on Heidelberg (Terrain Tiles z15, OSM buildings: 482, gabled roofs from the distance to the
   outline), 972 parts at 1:1000.
+
+- Web version (2026-11-28, Pyodide 314.0.8, headless Chromium): Burg Altena (hexagon 85 m, 1:500) builds in the
+  browser in 12-29 s once the data are there (3708 plates, 1 group); the same code on CPython gives 3714. Legolize
+  it's layout core (`layout_connected`) runs in Pyodide; the bricks come from the raster (no voxelising), plates only.
+  scipy stripped to ndimage + special + linalg (special's Cython imports linalg): 4.7 MB instead of 14. All data
+  servers answer CORS (`*`); Geobasis NRW serves Range requests: nDOM50 rows only (16 MB -> ~4.8 MB per km tile).
+  Pyodide's loader compiles `.wasm` streaming (needs the type application/wasm, no fallback) and imports `.mjs`:
+  hexascan.de is nginx with an unknown type map, so the build ships `.js` names and the worker falls back to bytes
+  (`page_check.py --plain-types` serves both as octet-stream).
+- Busy Overpass servers (2026-12-01): both EU servers were at capacity for an evening. A query is admitted by the time
+  and memory it declares; ours said 180 s and 1 GiB for 0.4 km². The web version now declares what the area needs
+  (`light_query`: 25 s, ~70 MiB), waits longer between rounds with a countdown on the page (`patient_overpass`), leaves
+  servers that never answer, and has its own data for the two examples (`web/data/osm`, names and contacts left out;
+  `osm_from_site` serves any box inside them). The light query got both examples (1.5 x 1.5 km) at the first try that
+  evening; a third place still found no server in nine minutes. `net.overpass` on the desktop is unchanged.
 
 ## Privacy (the repository is public)
 

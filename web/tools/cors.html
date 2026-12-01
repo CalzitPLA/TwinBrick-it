@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TwinBrick web - CORS check</title></head>
+<body><pre id="log"></pre>
+<script>
+// Test page (not deployed): can a browser page fetch the data servers TwinBrick needs? Every request small
+// (Range or HEAD where the file is big); one synchronous XHR from a worker, like the engine's transport.
+const out = document.getElementById("log");
+window.R = { done: false, rows: [] };
+const NRW = "https://www.opengeodata.nrw.de/produkte/geobasis/";
+const Q = "[out:json][timeout:25];node(51.2995,7.6740,51.3005,7.6755)[natural=tree];out 3;";
+const tests = [
+  ["NRW DGM1 index.json (HEAD)", NRW + "hm/dgm1_tiff/dgm1_tiff/index.json", { method: "HEAD" }],
+  ["NRW DGM1 index.json (Range)", NRW + "hm/dgm1_tiff/dgm1_tiff/index.json", { headers: { Range: "bytes=0-1023" } }],
+  ["NRW DGM1 tile (Range)", NRW + "hm/dgm1_tiff/dgm1_tiff/dgm1_32_407_5683_1_nw_2021.tif", { headers: { Range: "bytes=0-1023" } }],
+  ["NRW nDOM50 tile (Range)", NRW + "hm/ndom50_tiff/ndom50_tiff/ndom50_32407_5683_1_nw_2025.tif", { headers: { Range: "bytes=0-1023" } }],
+  ["NRW LoD2 tile (Range)", NRW + "3dg/lod2_gml/lod2_gml/LoD2_32_407_5683_1_NW.gml", { headers: { Range: "bytes=0-1023" } }],
+  ["NRW nDOM50 index.json (HEAD)", NRW + "hm/ndom50_tiff/ndom50_tiff/index.json", { method: "HEAD" }],
+  ["NRW LoD2 index.json (HEAD)", NRW + "3dg/lod2_gml/lod2_gml/index.json", { method: "HEAD" }],
+  ["AWS Terrain Tiles z15", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/15/17176/11236.png", {}],
+  ["OSM map tile", "https://tile.openstreetmap.org/15/17176/11236.png", {}],
+  ...["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"
+     ].map(u => ["Overpass " + new URL(u).host, u, { method: "POST", body: "data=" + encodeURIComponent(Q),
+                 headers: { "Content-Type": "application/x-www-form-urlencoded" } }]),
+];
+async function one([name, url, opt]) {
+  const t0 = performance.now();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch(url, { ...opt, signal: ctl.signal, mode: "cors", cache: "no-store" });
+    const b = opt.method === "HEAD" ? new ArrayBuffer(0) : await r.arrayBuffer();
+    let ok = r.ok || r.status === 206;
+    let note = r.headers.get("content-range") || r.headers.get("content-length") || "";
+    if (name.startsWith("Overpass")) {
+      try { const j = JSON.parse(new TextDecoder().decode(b)); note = "elements: " + j.elements.length; }
+      catch (e) { ok = false; note = "not JSON: " + new TextDecoder().decode(b.slice(0, 80)); }
+    }
+    return { name, url, ok, status: r.status, bytes: b.byteLength, ms: Math.round(performance.now() - t0), note };
+  } catch (e) {
+    return { name, url, ok: false, status: 0, ms: Math.round(performance.now() - t0), note: String(e) };
+  } finally { clearTimeout(timer); }
+}
+function imgTest(url) {
+  return new Promise(res => { const im = new Image(); const t0 = performance.now();
+    im.onload = () => res({ name: "OSM map tile as <img>", url, ok: true, status: 200, ms: Math.round(performance.now() - t0), note: im.naturalWidth + " px" });
+    im.onerror = () => res({ name: "OSM map tile as <img>", url, ok: false, status: 0, note: "error" });
+    im.src = url; });
+}
+function workerXhr(url) {                       // the engine's way: a synchronous XHR in a worker
+  const src = `onmessage = (e) => { try { const x = new XMLHttpRequest(); x.open("GET", e.data, false);
+    x.responseType = "arraybuffer"; x.setRequestHeader("Range", "bytes=0-1023"); x.send();
+    postMessage({ status: x.status, bytes: x.response ? x.response.byteLength : 0 }); }
+    catch (err) { postMessage({ status: 0, err: String(err) }); } };`;
+  return new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    const t0 = performance.now();
+    w.onmessage = (e) => res({ name: "NRW DGM1 tile, sync XHR in a worker (Range)", url, ok: e.data.status === 206 || e.data.status === 200,
+                               status: e.data.status, bytes: e.data.bytes, ms: Math.round(performance.now() - t0), note: e.data.err || "" });
+    w.postMessage(url); });
+}
+(async () => {
+  for (const t of tests) { const r = await one(t); R.rows.push(r); out.textContent += JSON.stringify(r) + "\n"; }
+  R.rows.push(await imgTest("https://tile.openstreetmap.org/14/8588/5618.png"));
+  R.rows.push(await workerXhr(NRW + "hm/dgm1_tiff/dgm1_tiff/dgm1_32_407_5684_1_nw_2021.tif"));
+  R.done = true;
+})();
+</script></body></html>
