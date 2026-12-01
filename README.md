@@ -191,10 +191,17 @@ no IP address, home folder or e-mail address.
 
 Every `site.json` lists the attributions of the data it was made from. Please keep them with what you share.
 
+## In the browser
+
+`web/` is a simplified version that runs in the visitor's browser (Pyodide in a Web Worker, plates only, no server
+code): `python3 web/build.py OUT` makes a static folder. It asks before it contacts the map and data servers. The two
+example places bring their own OpenStreetMap data (`web/data/osm`, ODbL), so they work while the public Overpass
+servers are busy.
+
 ## Tests
 
 ```bash
-python3 -m pytest tests -q        # 42 tests, ~5 s, offline: synthetic OSM, flat ground, a stand-in for ssh, the window
+python3 -m pytest tests -q        # 48 tests, ~10 s, offline: synthetic OSM, flat ground, a stand-in for ssh, the window
 ```
 
 ## Limits

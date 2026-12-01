@@ -25,9 +25,38 @@ OVERPASS = ["https://overpass-api.de/api/interpreter",
 
 say: Callable[[str], None] = print
 
+# How a request goes out. None: urllib (the desktop). The web version (twinbrick in Pyodide, in a browser's Web Worker:
+# web/) sets a function (url, data, timeout) -> the answer's body as bytes, raising HTTPStatus on an HTTP error; the
+# browser then sets its own headers and decompresses.
+transport: Optional[Callable[[str, Optional[bytes], float], bytes]] = None
+
 
 class Offline(RuntimeError):
     pass
+
+
+class HTTPStatus(RuntimeError):
+    """An HTTP error answer (404, 429, 502 ...)."""
+
+    def __init__(self, url: str, code: int, reason: str = ""):
+        super().__init__(f"HTTP {code}{' ' + reason if reason else ''}: {url}")
+        self.url, self.code = url, int(code)
+
+
+def request(url: str, data: Optional[bytes] = None, timeout: float = 120) -> bytes:
+    """One request (a POST when `data` is given): the answer's body, decompressed. Raises HTTPStatus on an HTTP
+    error, other exceptions on network errors."""
+    if transport is not None:
+        return transport(url, data, timeout)
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": AGENT, "Accept-Encoding": "gzip"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read()
+            if r.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+            return body
+    except urllib.error.HTTPError as ex:
+        raise HTTPStatus(url, ex.code, str(ex.reason or "")) from ex
 
 
 def offline() -> bool:
@@ -45,16 +74,12 @@ def fetch(url: str, dest: Path, retries: int = 4, timeout: float = 120, data: Op
     last = None
     for n in range(retries):
         try:
-            req = urllib.request.Request(url, data=data, headers={"User-Agent": AGENT, "Accept-Encoding": "gzip"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                body = r.read()
-                if r.headers.get("Content-Encoding") == "gzip":
-                    body = gzip.decompress(body)
+            body = request(url, data, timeout)
             tmp = dest.with_suffix(dest.suffix + ".part")
             tmp.write_bytes(body)
             tmp.replace(dest)
             return dest
-        except urllib.error.HTTPError as ex:
+        except HTTPStatus as ex:
             if ex.code == 404:
                 raise FileNotFoundError(url) from ex
             last = ex
@@ -99,9 +124,7 @@ def overpass(query: str, timeout: float = 100, rounds: int = 3) -> dict:
     for n in range(rounds * len(mirrors)):
         url = mirrors[n % len(mirrors)]
         try:
-            req = urllib.request.Request(url, data=body, headers={"User-Agent": AGENT})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                d = json.loads(r.read())
+            d = json.loads(request(url, body, timeout))
             if "elements" not in d:
                 raise RuntimeError(d.get("remark", "no elements"))
             if d.get("remark") and "error" in d["remark"].lower():
